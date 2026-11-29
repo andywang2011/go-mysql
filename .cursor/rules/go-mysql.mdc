@@ -1,0 +1,15 @@
+---
+description: go-mysql 库修改约定（GORM 包装，DB 接口影响全部 demo repository）
+globs:
+  - "go-mysql/**/*"
+---
+
+# go-mysql
+
+事实源 [CLAUDE.md](../../CLAUDE.md)；通用规范 [docs/GO_LIBS.md](../../../docs/GO_LIBS.md)。
+
+- 入口：`NewDB(ctx, cfg)` / `NewDBWithRetry(ctx, cfg)`，返回 `DB` 接口（db_iface.go）。
+- `DB` 接口方法集 = demo repository 依赖面，增删即破坏性 → CHANGELOG + major。
+- 约束：Config 注入（池参数）、无 viper/env/Fatal/单例、TLS 优先、密码禁入日志。
+- 进程内共享一份，shutdown Close；查询 `WithContext(ctx)` 是调用方契约。
+- 测试：sqlmock + DSN 边界 + 重试 + 错误分类。
