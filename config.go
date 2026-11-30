@@ -19,6 +19,9 @@ type Config struct {
 	Database string
 	// DSN when non-empty is used as-is (proxy/cloud ready-made DSN); Address/Username may still be set for logging.
 	DSN string
+	// Location is the MySQL DSN loc parameter for time.Time scans (default "UTC").
+	// Prefer UTC for storage consistency; set to "Local" only when migrating legacy data.
+	Location string
 
 	// MaxIdleConns is the maximum idle connections in the pool.
 	MaxIdleConns int

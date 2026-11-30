@@ -28,6 +28,23 @@ func TestBuildDSN_escapesSpecialPassword(t *testing.T) {
 	if strings.Contains(got, "p%40ss") {
 		t.Fatalf("password must not use net/url encoding: %s", got)
 	}
+	if !strings.Contains(got, "loc=UTC") {
+		t.Fatalf("expected default loc=UTC: %s", got)
+	}
+}
+
+func TestBuildDSN_locationOverride(t *testing.T) {
+	cfg := Config{
+		Address:  "127.0.0.1:3306",
+		Database: "app",
+		Username: "u",
+		Password: "p",
+		Location: "Local",
+	}
+	got := BuildDSN(cfg)
+	if !strings.Contains(got, "loc=Local") {
+		t.Fatalf("expected loc=Local: %s", got)
+	}
 }
 
 func TestBuildDSN_passwordWithAsterisk(t *testing.T) {
