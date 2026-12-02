@@ -14,6 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- S-121: the structured (non-DSN) connection is now encrypted by default (`tls=true`, certificate and host name
+  verified). New `Config.TLSMode`: `required` (default), `verify-ca` (needs `TLSCA`), `skip-verify`, `disabled`
+  (cleartext, must be explicit), and `Config.TLSCA`. **Behavior change**: servers without TLS now need
+  `TLSMode: disabled`.
+- S-121: `Validate` parses a raw `DSN` and rejects `allowAllFiles`, `allowCleartextPasswords` and
+  `tls=skip-verify` (and unparseable DSNs) unless `Config.AllowUnsafeDSN` is set (**behavior change**).
+- S-121: `BuildDSN` starts from `mysql.NewConfig()`, so the driver defaults stay on: `checkConnLiveness` is no
+  longer forced to `false` and `maxAllowedPacket` is the driver default (64 MiB) instead of `0` (**behavior change**).
+
 ## [0.2.2] - 2026-11-30
 
 

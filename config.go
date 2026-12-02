@@ -19,6 +19,12 @@ type Config struct {
 	Database string
 	// DSN when non-empty is used as-is (proxy/cloud ready-made DSN); Address/Username may still be set for logging.
 	DSN string
+	// TLSMode selects transport encryption for the structured (non-DSN) form. Empty means TLSRequired.
+	TLSMode TLSMode
+	// TLSCA is the PEM root CA used by TLSRequired (optional, replaces system roots) and TLSVerifyCA (required).
+	TLSCA string
+	// AllowUnsafeDSN permits allowAllFiles, allowCleartextPasswords and tls=skip-verify in a raw DSN.
+	AllowUnsafeDSN bool
 	// Location is the MySQL DSN loc parameter for time.Time scans (default "UTC").
 	// Prefer UTC for storage consistency; set to "Local" only when migrating legacy data.
 	Location string
@@ -44,6 +50,20 @@ type Config struct {
 	// Logger is an optional GORM logger; nil falls back to default warn logger.
 	Logger glog.Interface
 }
+
+// TLSMode is the transport-encryption mode for the structured connection settings.
+type TLSMode string
+
+const (
+	// TLSRequired encrypts the connection and verifies the server certificate and host name (default).
+	TLSRequired TLSMode = "required"
+	// TLSVerifyCA encrypts and verifies the certificate chain against TLSCA but not the host name.
+	TLSVerifyCA TLSMode = "verify-ca"
+	// TLSSkipVerify encrypts without verifying the server (protects only against passive sniffing).
+	TLSSkipVerify TLSMode = "skip-verify"
+	// TLSDisabled sends everything in cleartext; it must be chosen explicitly.
+	TLSDisabled TLSMode = "disabled"
+)
 
 const (
 	defaultTimeoutSec      = 20
@@ -89,7 +109,14 @@ func DefaultRetryConfig() RetryConfig {
 
 // Validate validates config and fills compatible defaults in place.
 func (c *Config) Validate() error {
-	if c.DSN == "" {
+	if c.DSN != "" {
+		if err := c.validateRawDSN(); err != nil {
+			return err
+		}
+	} else {
+		if err := c.validateStructuredTLS(); err != nil {
+			return err
+		}
 		if c.Address == "" {
 			return fmt.Errorf("%w: address is required when dsn is empty", ErrInvalidConfig)
 		}
