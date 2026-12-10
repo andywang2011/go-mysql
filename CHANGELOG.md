@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Minimum Go version is now 1.27.4 (GO-2026-6859, `net/http` `MaxBytesReader` crash).
 - S-121: the structured (non-DSN) connection is now encrypted by default (`tls=true`, certificate and host name
   verified). New `Config.TLSMode`: `required` (default), `verify-ca` (needs `TLSCA`), `skip-verify`, `disabled`
   (cleartext, must be explicit), and `Config.TLSCA`. **Behavior change**: servers without TLS now need
