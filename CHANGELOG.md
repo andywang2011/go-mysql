@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The default GORM logger logs statements with `?` placeholders, never parameter values (P2 B9).
+
 ### Added
 
 - S-121: `Config.MaxAllowedPacket` (0 keeps the driver default of 64 MiB).

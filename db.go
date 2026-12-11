@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
+	"os"
+	"time"
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -94,10 +97,21 @@ func NewDB(ctx context.Context, cfg Config) (DB, error) {
 	}
 }
 
+// newDefaultLogger reports slow queries and errors without parameter values,
+// which may be passwords or personal data.
+func newDefaultLogger(w glog.Writer) glog.Interface {
+	return glog.New(w, glog.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  glog.Warn,
+		IgnoreRecordNotFoundError: true,
+		ParameterizedQueries:      true,
+	})
+}
+
 func openDB(cfg Config) (DB, error) {
 	logger := cfg.Logger
 	if logger == nil {
-		logger = glog.Default.LogMode(glog.Warn)
+		logger = newDefaultLogger(log.New(os.Stdout, "\r\n", log.LstdFlags))
 	}
 	orm, err := openGorm(cfg, logger)
 	if err != nil {
