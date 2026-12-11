@@ -30,6 +30,9 @@ func BuildDSN(cfg Config) string {
 	c.Params = map[string]string{"charset": "utf8mb4", "loc": loc}
 	c.ParseTime = true
 	c.Timeout = timeout
+	if cfg.MaxAllowedPacket > 0 {
+		c.MaxAllowedPacket = cfg.MaxAllowedPacket
+	}
 	c.TLSConfig = cfg.driverTLSName()
 	return c.FormatDSN()
 }

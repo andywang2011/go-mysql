@@ -25,6 +25,9 @@ type Config struct {
 	TLSCA string
 	// AllowUnsafeDSN permits allowAllFiles, allowCleartextPasswords and tls=skip-verify in a raw DSN.
 	AllowUnsafeDSN bool
+	// MaxAllowedPacket is the largest packet in bytes the driver sends; 0 keeps the driver default
+	// (64 MiB). Match the server's max_allowed_packet. Ignored when DSN is set.
+	MaxAllowedPacket int
 	// Location is the MySQL DSN loc parameter for time.Time scans (default "UTC").
 	// Prefer UTC for storage consistency; set to "Local" only when migrating legacy data.
 	Location string
