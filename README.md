@@ -5,7 +5,7 @@ Thin, testable MySQL client wrapper built on GORM.
 ## Install
 
 ```bash
-go get github.com/andywang2011/go-mysql@v0.1.0
+go get github.com/andywang2011/go-mysql@latest
 ```
 
 ## Quick start
