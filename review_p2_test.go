@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	glog "gorm.io/gorm/logger"
 )
 
 // B9: the default logger never prints query parameters.
@@ -25,7 +23,7 @@ func TestB9_DefaultLoggerHidesParameters(t *testing.T) {
 	if len(params) != 0 || strings.Contains(sql, "secret") {
 		t.Fatalf("%q %v", sql, params)
 	}
-	l.(glog.Interface).Trace(context.Background(), time.Now().Add(-time.Hour), func() (string, int64) { return "SELECT 1", 1 }, nil)
+	l.Trace(context.Background(), time.Now().Add(-time.Hour), func() (string, int64) { return "SELECT 1", 1 }, nil)
 	if out.Len() == 0 {
 		t.Fatal("slow queries are no longer reported")
 	}
