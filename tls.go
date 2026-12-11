@@ -1,0 +1,140 @@
+package mysql
+
+import (
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+
+	drivermysql "github.com/go-sql-driver/mysql"
+)
+
+// effectiveTLSMode maps the empty value to the secure default.
+func (c Config) effectiveTLSMode() TLSMode {
+	if c.TLSMode == "" {
+		return TLSRequired
+	}
+	return c.TLSMode
+}
+
+// validateStructuredTLS checks TLSMode and TLSCA for the structured (non-DSN) form.
+func (c Config) validateStructuredTLS() error {
+	switch mode := c.effectiveTLSMode(); mode {
+	case TLSRequired, TLSSkipVerify, TLSDisabled:
+		if c.TLSCA != "" && mode == TLSRequired {
+			if _, err := parseCAPool(c.TLSCA); err != nil {
+				return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+			}
+		}
+	case TLSVerifyCA:
+		if c.TLSCA == "" {
+			return fmt.Errorf("%w: tls_mode %q requires tls_ca", ErrInvalidConfig, mode)
+		}
+		if _, err := parseCAPool(c.TLSCA); err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+		}
+	default:
+		return fmt.Errorf("%w: unknown tls_mode %q (use required, verify-ca, skip-verify or disabled)", ErrInvalidConfig, c.TLSMode)
+	}
+	return nil
+}
+
+// validateRawDSN rejects dangerous driver options in a ready-made DSN unless AllowUnsafeDSN is set.
+func (c Config) validateRawDSN() error {
+	parsed, err := drivermysql.ParseDSN(c.DSN)
+	if err != nil {
+		return fmt.Errorf("%w: dsn cannot be parsed: %v", ErrInvalidConfig, err)
+	}
+	if c.AllowUnsafeDSN {
+		return nil
+	}
+	var unsafe []string
+	if parsed.AllowAllFiles {
+		unsafe = append(unsafe, "allowAllFiles")
+	}
+	if parsed.AllowCleartextPasswords {
+		unsafe = append(unsafe, "allowCleartextPasswords")
+	}
+	if parsed.TLSConfig == "skip-verify" {
+		unsafe = append(unsafe, "tls=skip-verify")
+	}
+	if len(unsafe) > 0 {
+		return fmt.Errorf("%w: dsn enables unsafe options %v; set AllowUnsafeDSN to accept them", ErrInvalidConfig, unsafe)
+	}
+	return nil
+}
+
+func parseCAPool(pemData string) (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(pemData)) {
+		return nil, errors.New("tls_ca is not valid PEM")
+	}
+	return pool, nil
+}
+
+// driverTLSName returns the value for the DSN tls= parameter, registering a custom TLS config
+// with the driver when a CA is involved. It returns "" for TLSDisabled.
+func (c Config) driverTLSName() string {
+	mode := c.effectiveTLSMode()
+	switch mode {
+	case TLSDisabled:
+		return ""
+	case TLSSkipVerify:
+		return "skip-verify"
+	case TLSVerifyCA:
+		if pool, err := parseCAPool(c.TLSCA); err == nil {
+			return registerTLS(mode, c.TLSCA, verifyCAConfig(pool))
+		}
+		return "true" // unparseable CA (Validate rejects it): fail closed, system roots only
+	}
+	if c.TLSCA != "" {
+		if pool, err := parseCAPool(c.TLSCA); err == nil {
+			cfg := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}
+			if host, _, err := net.SplitHostPort(c.Address); err == nil {
+				cfg.ServerName = host
+			}
+			return registerTLS(mode, c.TLSCA, cfg)
+		}
+	}
+	return "true"
+}
+
+// verifyCAConfig verifies the certificate chain against pool but not the host name (MySQL verify-ca).
+func verifyCAConfig(pool *x509.CertPool) *tls.Config {
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		RootCAs:            pool,
+		InsecureSkipVerify: true, // chain is verified manually below; host name is intentionally not checked
+		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
+			if len(rawCerts) == 0 {
+				return errors.New("mysql: server presented no certificate")
+			}
+			certs := make([]*x509.Certificate, 0, len(rawCerts))
+			for _, raw := range rawCerts {
+				cert, err := x509.ParseCertificate(raw)
+				if err != nil {
+					return err
+				}
+				certs = append(certs, cert)
+			}
+			inter := x509.NewCertPool()
+			for _, cert := range certs[1:] {
+				inter.AddCert(cert)
+			}
+			_, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter})
+			return err
+		},
+	}
+}
+
+func registerTLS(mode TLSMode, ca string, cfg *tls.Config) string {
+	sum := sha256.Sum256([]byte(string(mode) + "\x00" + ca))
+	name := "go-mysql-" + hex.EncodeToString(sum[:8])
+	if err := drivermysql.RegisterTLSConfig(name, cfg); err != nil {
+		return "true"
+	}
+	return name
+}
