@@ -173,14 +173,14 @@ func TestNewDBWithRetry_openError(t *testing.T) {
 }
 
 func TestMysqlDB_Close_nil(t *testing.T) {
-	var d *MysqlDB
+	var d *mysqlDB
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestMysqlDB_Close_dbError(t *testing.T) {
-	d := &MysqlDB{gormDB: &gorm.DB{}}
+	d := &mysqlDB{gormDB: &gorm.DB{}}
 	if err := d.Close(); err == nil {
 		t.Fatal("expected error")
 	}
@@ -200,7 +200,7 @@ func TestMysqlDB_Ping_success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &MysqlDB{gormDB: orm}
+	d := &mysqlDB{gormDB: orm}
 	if err := d.Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestMysqlDB_Close_success(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &MysqlDB{gormDB: orm}
+	d := &mysqlDB{gormDB: orm}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -14,13 +14,13 @@ import (
 	glog "gorm.io/gorm/logger"
 )
 
-// MysqlDB wraps a GORM handle.
-type MysqlDB struct {
+// mysqlDB wraps a GORM handle.
+type mysqlDB struct {
 	gormDB *gorm.DB
 }
 
 // Gorm returns the underlying GORM handle (nil-safe).
-func (d *MysqlDB) Gorm() *gorm.DB {
+func (d *mysqlDB) Gorm() *gorm.DB {
 	if d == nil {
 		return nil
 	}
@@ -31,13 +31,9 @@ var (
 	openGorm = func(cfg Config, logger glog.Interface) (*gorm.DB, error) {
 		return gorm.Open(mysql.Open(BuildDSN(cfg)), &gorm.Config{Logger: logger})
 	}
-	getSQLDB = func(orm *gorm.DB) (*sql.DB, error) {
-		return safeGetSQLDB(orm)
-	}
-	newDBWithConfig = func(ctx context.Context, cfg Config) (DB, error) {
-		return NewDB(ctx, cfg)
-	}
-	pingSQLDB = func(db DB, ctx context.Context) error {
+	getSQLDB        = safeGetSQLDB
+	newDBWithConfig = NewDB
+	pingSQLDB       = func(db DB, ctx context.Context) error {
 		return db.Ping(ctx)
 	}
 )
@@ -65,7 +61,7 @@ func applyPoolSettings(sqlDB *sql.DB, cfg Config) {
 
 // NewDB creates a MySQL connection without retry. ctx bounds the (blocking)
 // open; on cancellation a connection that completes late is closed.
-func NewDB(ctx context.Context, cfg Config) (DB, error) {
+func NewDB(ctx context.Context, cfg Config) (DB, error) { //nolint:contextcheck // a nil ctx from legacy callers is tolerated and replaced by Background
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -122,12 +118,12 @@ func openDB(cfg Config) (DB, error) {
 		return nil, err
 	}
 	applyPoolSettings(sqlDB, cfg)
-	return &MysqlDB{gormDB: orm}, nil
+	return &mysqlDB{gormDB: orm}, nil
 }
 
 // NewDBWithRetry creates a MySQL connection with exponential-backoff retry.
 // Retries and backoff stop when ctx is cancelled or Config.ConnectTimeout elapses.
-func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) {
+func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) { //nolint:contextcheck // a nil ctx from legacy callers is tolerated and replaced by Background
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -166,7 +162,7 @@ func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) {
 }
 
 // Ping checks database reachability.
-func (d *MysqlDB) Ping(ctx context.Context) error {
+func (d *mysqlDB) Ping(ctx context.Context) error {
 	if d == nil || d.gormDB == nil {
 		return ErrInvalidConfig
 	}
@@ -178,7 +174,7 @@ func (d *MysqlDB) Ping(ctx context.Context) error {
 }
 
 // Close closes the underlying SQL connection pool.
-func (d *MysqlDB) Close() error {
+func (d *mysqlDB) Close() error {
 	if d == nil || d.gormDB == nil {
 		return nil
 	}

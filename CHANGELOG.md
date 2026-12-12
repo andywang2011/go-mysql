@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The concrete connection type `MysqlDB` is now unexported (`mysqlDB`); use the `DB` interface returned by `NewDB` / `NewDBWithRetry`.
+- `verify-ca` TLS mode now verifies the chain in `tls.Config.VerifyConnection`, so resumed TLS sessions can no longer bypass the check.
+
 ## [0.4.0] - 2026-12-12
 
 ### Security

@@ -8,19 +8,19 @@ import (
 )
 
 func TestMysqlDB_GORM_nilReceiver(t *testing.T) {
-	var d *MysqlDB
+	var d *mysqlDB
 	if d.GORM() != nil {
 		t.Fatal("expected nil")
 	}
 }
 
 func TestMysqlDB_implementsDB(t *testing.T) {
-	var _ DB = (*MysqlDB)(nil)
+	var _ DB = (*mysqlDB)(nil)
 }
 
 func TestMysqlDB_GORM_nonNilReceiver(t *testing.T) {
 	g := &gorm.DB{}
-	d := &MysqlDB{gormDB: g}
+	d := &mysqlDB{gormDB: g}
 	if d.GORM() != g {
 		t.Fatal("expected gorm pointer")
 	}
@@ -30,14 +30,14 @@ func TestMysqlDB_GORM_nonNilReceiver(t *testing.T) {
 }
 
 func TestMysqlDB_Gorm_nilReceiver(t *testing.T) {
-	var d *MysqlDB
+	var d *mysqlDB
 	if d.Gorm() != nil || d.GORM() != nil {
 		t.Fatal("expected nil")
 	}
 }
 
 func TestMysqlDB_Ping_nil(t *testing.T) {
-	var d *MysqlDB
+	var d *mysqlDB
 	if err := d.Ping(context.Background()); err == nil {
 		t.Fatal("expected error")
 	}

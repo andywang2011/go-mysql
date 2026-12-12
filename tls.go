@@ -26,7 +26,7 @@ func (c Config) validateStructuredTLS() error {
 	case TLSRequired, TLSSkipVerify, TLSDisabled:
 		if c.TLSCA != "" && mode == TLSRequired {
 			if _, err := parseCAPool(c.TLSCA); err != nil {
-				return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+				return fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 			}
 		}
 	case TLSVerifyCA:
@@ -34,7 +34,7 @@ func (c Config) validateStructuredTLS() error {
 			return fmt.Errorf("%w: tls_mode %q requires tls_ca", ErrInvalidConfig, mode)
 		}
 		if _, err := parseCAPool(c.TLSCA); err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+			return fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 		}
 	default:
 		return fmt.Errorf("%w: unknown tls_mode %q (use required, verify-ca, skip-verify or disabled)", ErrInvalidConfig, c.TLSMode)
@@ -46,7 +46,7 @@ func (c Config) validateStructuredTLS() error {
 func (c Config) validateRawDSN() error {
 	parsed, err := drivermysql.ParseDSN(c.DSN)
 	if err != nil {
-		return fmt.Errorf("%w: dsn cannot be parsed: %v", ErrInvalidConfig, err)
+		return fmt.Errorf("%w: dsn cannot be parsed: %w", ErrInvalidConfig, err)
 	}
 	if c.AllowUnsafeDSN {
 		return nil
@@ -103,22 +103,19 @@ func (c Config) driverTLSName() string {
 }
 
 // verifyCAConfig verifies the certificate chain against pool but not the host name (MySQL verify-ca).
+//
+// The chain is checked in VerifyConnection rather than VerifyPeerCertificate:
+// VerifyConnection runs on every handshake, including resumed sessions, so a
+// resumed session cannot bypass the check.
 func verifyCAConfig(pool *x509.CertPool) *tls.Config {
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS12,
 		RootCAs:            pool,
-		InsecureSkipVerify: true, // chain is verified manually below; host name is intentionally not checked
-		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			if len(rawCerts) == 0 {
+		InsecureSkipVerify: true, //nolint:gosec // G402: Go's built-in verification is replaced by VerifyConnection below; host name is intentionally not checked (verify-ca)
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			certs := cs.PeerCertificates
+			if len(certs) == 0 {
 				return errors.New("mysql: server presented no certificate")
-			}
-			certs := make([]*x509.Certificate, 0, len(rawCerts))
-			for _, raw := range rawCerts {
-				cert, err := x509.ParseCertificate(raw)
-				if err != nil {
-					return err
-				}
-				certs = append(certs, cert)
 			}
 			inter := x509.NewCertPool()
 			for _, cert := range certs[1:] {

@@ -13,9 +13,9 @@ type DB interface {
 	Close() error
 }
 
-var _ DB = (*MysqlDB)(nil)
+var _ DB = (*mysqlDB)(nil)
 
 // GORM returns the underlying GORM handle (same as Gorm).
-func (d *MysqlDB) GORM() *gorm.DB {
+func (d *mysqlDB) GORM() *gorm.DB {
 	return d.Gorm()
 }
