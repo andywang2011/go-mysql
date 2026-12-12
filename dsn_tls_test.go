@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -175,19 +176,28 @@ func TestVerifyCA_ChecksChainButNotHostname(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	leafCert, err := x509.ParseCertificate(leafDER)
+	if err != nil {
+		t.Fatal(err)
+	}
 	pool := x509.NewCertPool()
 	pool.AddCert(caCert)
-	verify := verifyCAConfig(pool).VerifyPeerCertificate
-	if err := verify([][]byte{leafDER, caDER}, nil); err != nil {
+	cfg := verifyCAConfig(pool)
+	// The check must run on every handshake, including resumed sessions, so it
+	// lives in VerifyConnection (VerifyPeerCertificate is skipped on resumption).
+	if cfg.VerifyConnection == nil {
+		t.Fatal("verify-ca must verify the chain in VerifyConnection")
+	}
+	state := func(certs ...*x509.Certificate) tls.ConnectionState {
+		return tls.ConnectionState{PeerCertificates: certs}
+	}
+	if err := cfg.VerifyConnection(state(leafCert, caCert)); err != nil {
 		t.Fatalf("chain signed by the CA rejected: %v", err)
 	}
-	if err := verify(nil, nil); err == nil {
+	if err := cfg.VerifyConnection(state()); err == nil {
 		t.Fatal("empty chain accepted")
 	}
-	if err := verify([][]byte{[]byte("garbage")}, nil); err == nil {
-		t.Fatal("garbage certificate accepted")
-	}
-	if err := verifyCAConfig(x509.NewCertPool()).VerifyPeerCertificate([][]byte{leafDER}, nil); err == nil {
+	if err := verifyCAConfig(x509.NewCertPool()).VerifyConnection(state(leafCert)); err == nil {
 		t.Fatal("certificate from an unknown CA accepted")
 	}
 }
