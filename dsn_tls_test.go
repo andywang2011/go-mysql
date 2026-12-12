@@ -38,7 +38,7 @@ func testCA(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-func TestS121_StructuredDSN_DefaultsToTLS(t *testing.T) {
+func TestStructuredDSN_DefaultsToTLS(t *testing.T) {
 	cfg := structured()
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestS121_StructuredDSN_DefaultsToTLS(t *testing.T) {
 	}
 }
 
-func TestS121_StructuredDSN_ExplicitModes(t *testing.T) {
+func TestStructuredDSN_ExplicitModes(t *testing.T) {
 	cfg := structured()
 	cfg.TLSMode = TLSSkipVerify
 	if got := BuildDSN(cfg); !strings.Contains(got, "tls=skip-verify") {
@@ -68,7 +68,7 @@ func TestS121_StructuredDSN_ExplicitModes(t *testing.T) {
 	}
 }
 
-func TestS121_StructuredDSN_CAModes(t *testing.T) {
+func TestStructuredDSN_CAModes(t *testing.T) {
 	ca := testCA(t)
 	for _, mode := range []TLSMode{TLSRequired, TLSVerifyCA} {
 		cfg := structured()
@@ -87,7 +87,7 @@ func TestS121_StructuredDSN_CAModes(t *testing.T) {
 	}
 }
 
-func TestS121_Validate_TLSModeErrors(t *testing.T) {
+func TestValidate_TLSModeErrors(t *testing.T) {
 	cfg := structured()
 	cfg.TLSMode = TLSVerifyCA
 	if err := cfg.Validate(); !errors.Is(err, ErrInvalidConfig) {
@@ -105,7 +105,7 @@ func TestS121_Validate_TLSModeErrors(t *testing.T) {
 	}
 }
 
-func TestS121_Validate_RawDSNUnsafeOptions(t *testing.T) {
+func TestValidate_RawDSNUnsafeOptions(t *testing.T) {
 	bad := []string{
 		"app:s3cret@tcp(db:3306)/app?allowAllFiles=true&tls=skip-verify",
 		"app:s3cret@tcp(db:3306)/app?allowAllFiles=true",
@@ -134,7 +134,7 @@ func TestS121_Validate_RawDSNUnsafeOptions(t *testing.T) {
 	}
 }
 
-func TestS121_StructuredDSN_KeepsDriverDefaults(t *testing.T) {
+func TestStructuredDSN_KeepsDriverDefaults(t *testing.T) {
 	cfg := structured()
 	got := BuildDSN(cfg)
 	if strings.Contains(got, "checkConnLiveness=false") {
@@ -152,7 +152,7 @@ func TestS121_StructuredDSN_KeepsDriverDefaults(t *testing.T) {
 	}
 }
 
-func TestS121_VerifyCA_ChecksChainButNotHostname(t *testing.T) {
+func TestVerifyCA_ChecksChainButNotHostname(t *testing.T) {
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	caTmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "db-ca"},

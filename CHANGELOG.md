@@ -1,18 +1,26 @@
 # Changelog
 
-
-## [{ver}] - 2026-11-29
-
-### Added
-
-- AI agent scaffolding (CLAUDE.md, AGENTS.md, .claude skill, .agents, .cursor rule).
-
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-12
+
+### Security
+
+- `Config` implements `String` / `GoString` with `Password` and `DSN` masked, so `%v`, `%+v` and `%#v` no longer leak them.
+
+### Removed
+
+- `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md` and the nested `examples/` modules (they used `replace => ../..` and a placeholder `v0.0.0`); the scenarios now live in compile-checked `Example*` functions.
+
+### Changed
+
+- `go` directive raised to 1.27.5.
+- Tests renamed from opaque ids (`s121_*`, `p1_`, `review_p2_`) to descriptive names; added `ExampleNewDBWithRetry`.
 
 ### Changed
 
@@ -42,11 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.2] - 2026-11-30
 
-
 ### Breaking
 
 - Built DSN default `loc` changed from `Local` to `UTC` (override with `Config.Location`).
-
 
 ## [0.2.0] - 2026-11-07
 
@@ -65,8 +71,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - CI uses go-version-file; added race, staticcheck, govulncheck, golangci-lint (gosec).
-
-
 
 ### Changed
 

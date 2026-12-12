@@ -10,7 +10,7 @@ import (
 )
 
 // B9: the default logger never prints query parameters.
-func TestB9_DefaultLoggerHidesParameters(t *testing.T) {
+func TestDefaultLoggerHidesParameters(t *testing.T) {
 	var out bytes.Buffer
 	l := newDefaultLogger(log.New(&out, "", 0))
 	filter, ok := l.(interface {

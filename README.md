@@ -32,11 +32,7 @@ fmt.Println("ok")
 
 ## Examples
 
-```bash
-export MYSQL_DSN='user:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=true'
-cd go-mysql/examples/basic && go run .
-cd go-mysql/examples/retry && go run .
-```
+Runnable, compile-checked examples live in the `example_test.go` files and render on pkg.go.dev: see `ExampleNewDB`, `ExampleNewDBWithRetry` and the other `Example*` functions. Examples that need a live server are compiled but not run.
 
 ## License
 

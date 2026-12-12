@@ -1,14 +1,16 @@
-package main
+package mysql_test
 
 import (
 	"context"
-	"log"
+	"fmt"
 	"time"
 
-	mysql "github.com/andywang2011/go-mysql"
+	"github.com/andywang2011/go-mysql"
 )
 
-func main() {
+// Connect with exponential-backoff retries (needs a reachable MySQL, so it is
+// compiled but not run).
+func ExampleNewDBWithRetry() {
 	cfg := mysql.Config{
 		Address:      "127.0.0.1:3306",
 		Username:     "root",
@@ -25,9 +27,9 @@ func main() {
 	}
 	db, err := mysql.NewDBWithRetry(context.Background(), cfg)
 	if err != nil {
-		log.Fatal(err)
+		fmt.Println("unavailable:", err)
+		return
 	}
 	defer func() { _ = db.Close() }()
-
-	log.Println("mysql connected with retry")
+	fmt.Println("connected")
 }
