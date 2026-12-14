@@ -16,27 +16,38 @@ import (
 
 // mysqlDB wraps a GORM handle.
 type mysqlDB struct {
-	gormDB *gorm.DB
+	gormDB   *gorm.DB
+	getSQLDB func(*gorm.DB) (*sql.DB, error)
 }
 
-// Gorm returns the underlying GORM handle (nil-safe).
-func (d *mysqlDB) Gorm() *gorm.DB {
-	if d == nil {
-		return nil
-	}
-	return d.gormDB
+// opener holds the steps NewDB and NewDBWithRetry run, so tests can replace
+// them on their own instance instead of through package-level variables.
+type opener struct {
+	openGorm func(cfg Config, logger glog.Interface) (*gorm.DB, error)
+	getSQLDB func(*gorm.DB) (*sql.DB, error)
+	newDB    func(ctx context.Context, cfg Config) (DB, error)
+	ping     func(ctx context.Context, db DB) error
 }
 
-var (
-	openGorm = func(cfg Config, logger glog.Interface) (*gorm.DB, error) {
-		return gorm.Open(mysql.Open(BuildDSN(cfg)), &gorm.Config{Logger: logger})
+func defaultOpener() *opener {
+	o := &opener{
+		openGorm: func(cfg Config, logger glog.Interface) (*gorm.DB, error) {
+			return gorm.Open(mysql.Open(BuildDSN(cfg)), gormConfig(cfg, logger))
+		},
+		getSQLDB: safeGetSQLDB,
+		ping:     func(ctx context.Context, db DB) error { return db.Ping(ctx) },
 	}
-	getSQLDB        = safeGetSQLDB
-	newDBWithConfig = NewDB
-	pingSQLDB       = func(db DB, ctx context.Context) error {
-		return db.Ping(ctx)
+	o.newDB = o.open
+	return o
+}
+
+func gormConfig(cfg Config, logger glog.Interface) *gorm.Config {
+	return &gorm.Config{
+		Logger:                 logger,
+		SkipDefaultTransaction: cfg.SkipDefaultTransaction,
+		PrepareStmt:            cfg.PrepareStmt,
 	}
-)
+}
 
 func safeGetSQLDB(orm *gorm.DB) (sqlDB *sql.DB, err error) {
 	if orm == nil {
@@ -62,6 +73,10 @@ func applyPoolSettings(sqlDB *sql.DB, cfg Config) {
 // NewDB creates a MySQL connection without retry. ctx bounds the (blocking)
 // open; on cancellation a connection that completes late is closed.
 func NewDB(ctx context.Context, cfg Config) (DB, error) { //nolint:contextcheck // a nil ctx from legacy callers is tolerated and replaced by Background
+	return defaultOpener().open(ctx, cfg)
+}
+
+func (o *opener) open(ctx context.Context, cfg Config) (DB, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -77,7 +92,7 @@ func NewDB(ctx context.Context, cfg Config) (DB, error) { //nolint:contextcheck 
 	}
 	ch := make(chan result, 1)
 	go func() {
-		db, err := openDB(cfg)
+		db, err := o.openDB(cfg)
 		ch <- result{db: db, err: err}
 	}()
 	select {
@@ -107,26 +122,30 @@ func newDefaultLogger(w glog.Writer, slow time.Duration) glog.Interface {
 	})
 }
 
-func openDB(cfg Config) (DB, error) {
+func (o *opener) openDB(cfg Config) (DB, error) {
 	logger := cfg.Logger
 	if logger == nil {
 		logger = newDefaultLogger(log.New(os.Stdout, "\r\n", log.LstdFlags), cfg.SlowThreshold)
 	}
-	orm, err := openGorm(cfg, logger)
+	orm, err := o.openGorm(cfg, logger)
 	if err != nil {
 		return nil, fmt.Errorf("mysql open: %w", err)
 	}
-	sqlDB, err := getSQLDB(orm)
+	sqlDB, err := o.getSQLDB(orm)
 	if err != nil {
 		return nil, err
 	}
 	applyPoolSettings(sqlDB, cfg)
-	return &mysqlDB{gormDB: orm}, nil
+	return &mysqlDB{gormDB: orm, getSQLDB: o.getSQLDB}, nil
 }
 
 // NewDBWithRetry creates a MySQL connection with exponential-backoff retry.
 // Retries and backoff stop when ctx is cancelled or Config.ConnectTimeout elapses.
 func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) { //nolint:contextcheck // a nil ctx from legacy callers is tolerated and replaced by Background
+	return defaultOpener().withRetry(ctx, cfg)
+}
+
+func (o *opener) withRetry(ctx context.Context, cfg Config) (DB, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -141,13 +160,15 @@ func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) { //nolint:cont
 	rm := newRetryManager(cfg.Retry)
 	var db DB
 	var lastErr error
+	attempts := 0
 	err := rm.execute(ctx, func(ctx context.Context) error {
-		opened, openErr := newDBWithConfig(ctx, cfg)
+		attempts++
+		opened, openErr := o.newDB(ctx, cfg)
 		if openErr != nil {
 			lastErr = openErr
 			return markPermanent(openErr)
 		}
-		if pingErr := pingSQLDB(opened, ctx); pingErr != nil {
+		if pingErr := o.ping(ctx, opened); pingErr != nil {
 			_ = opened.Close()
 			lastErr = pingErr
 			return markPermanent(pingErr)
@@ -159,7 +180,7 @@ func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) { //nolint:cont
 		if lastErr == nil {
 			lastErr = err
 		}
-		return nil, fmt.Errorf("mysql connect retry failed after %d attempts: %w", cfg.Retry.MaxAttempts, lastErr)
+		return nil, fmt.Errorf("mysql connect failed after %d attempt(s): %w", attempts, lastErr)
 	}
 	return db, nil
 }
@@ -169,7 +190,7 @@ func (d *mysqlDB) Ping(ctx context.Context) error {
 	if d == nil || d.gormDB == nil {
 		return ErrInvalidConfig
 	}
-	sqlDB, err := getSQLDB(d.gormDB)
+	sqlDB, err := d.sqlDB()
 	if err != nil {
 		return err
 	}
@@ -181,9 +202,16 @@ func (d *mysqlDB) Close() error {
 	if d == nil || d.gormDB == nil {
 		return nil
 	}
-	sqlDB, err := getSQLDB(d.gormDB)
+	sqlDB, err := d.sqlDB()
 	if err != nil {
 		return err
 	}
 	return sqlDB.Close()
+}
+
+func (d *mysqlDB) sqlDB() (*sql.DB, error) {
+	if d.getSQLDB != nil {
+		return d.getSQLDB(d.gormDB)
+	}
+	return safeGetSQLDB(d.gormDB)
 }

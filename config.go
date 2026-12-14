@@ -24,10 +24,14 @@ type Config struct {
 	TLSMode TLSMode
 	// TLSCA is the PEM root CA used by TLSRequired (optional, replaces system roots) and TLSVerifyCA (required).
 	TLSCA string
-	// AllowUnsafeDSN permits allowAllFiles, allowCleartextPasswords and tls=skip-verify in a raw DSN.
+	// AllowUnsafeDSN permits allowAllFiles, allowCleartextPasswords, a raw DSN
+	// without TLS, and tls=skip-verify. In the structured form it permits
+	// TLSSkipVerify and TLSDisabled toward a host that is not this machine.
 	AllowUnsafeDSN bool
 	// MaxAllowedPacket is the largest packet in bytes the driver sends; 0 keeps the driver default
 	// (64 MiB). Match the server's max_allowed_packet. Ignored when DSN is set.
+	// Like Location, TimeoutSec, ReadTimeout and WriteTimeout it is part of the
+	// DSN: with a raw DSN, put it in the DSN string.
 	MaxAllowedPacket int
 	// Location is the MySQL DSN loc parameter for time.Time scans (default "UTC").
 	// Prefer UTC for storage consistency; set to "Local" only when migrating legacy data.
@@ -55,6 +59,15 @@ type Config struct {
 	// context deadline forever; TimeoutSec only bounds dialing.
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
+
+	// SkipDefaultTransaction turns off GORM's implicit transaction around every
+	// create, update and delete (one BEGIN and one COMMIT round trip each).
+	// Turn it on when writes are single statements and you manage transactions
+	// yourself. Default false, which keeps GORM's behaviour.
+	SkipDefaultTransaction bool
+	// PrepareStmt caches prepared statements per connection (GORM PrepareStmt).
+	// It saves parsing on hot queries; mind the server's max_prepared_stmt_count.
+	PrepareStmt bool
 
 	// Retry controls exponential-backoff during connect.
 	Retry RetryConfig

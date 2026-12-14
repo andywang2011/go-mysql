@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Config.SkipDefaultTransaction` and `Config.PrepareStmt`, passed to GORM. GORM wraps every create, update and delete in its own transaction (an extra BEGIN and COMMIT round trip); both default to false, which keeps today's behaviour.
+
+### Changed
+
+- `TLSSkipVerify` and `TLSDisabled` in the structured config toward a host that is not this machine now need `AllowUnsafeDSN`, the same opt-in the raw DSN already required for `tls=skip-verify` and for no TLS. Loopback hosts are exempt. **Behaviour change.**
+- `NewDBWithRetry` reports the attempts actually made ("after 1 attempt(s)" when a permanent error such as access denied stopped it), not `Retry.MaxAttempts`.
+- The unexported `*mysqlDB.Gorm()` duplicate of `GORM()` is removed.
+- `Config` documents that `MaxAllowedPacket`, `Location`, `TimeoutSec`, `ReadTimeout` and `WriteTimeout` are DSN parameters and are ignored when `DSN` is set.
+
+### Internal
+
+- The package-level test hooks (`openGorm`, `getSQLDB`, `newDBWithConfig`, `pingSQLDB`) are gone; `NewDB` and `NewDBWithRetry` run on an unexported `opener` that tests replace on their own instance (no shared state, safe for `t.Parallel`).
+- `review3_test.go` and `mock_test.go` merged into the test files of the code they cover.
+
 ### Security
 
 - A raw `Config.DSN` that leaves the machine now needs TLS: no `tls=` parameter, `tls=false` and `tls=preferred` (which an attacker can downgrade) are refused unless `AllowUnsafeDSN` is set. Loopback hosts and unix sockets are exempt. Before, the structured config defaulted to TLS while a raw DSN silently did not. **Behaviour change.**

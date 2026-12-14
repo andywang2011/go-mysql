@@ -24,14 +24,14 @@ func TestMysqlDB_GORM_nonNilReceiver(t *testing.T) {
 	if d.GORM() != g {
 		t.Fatal("expected gorm pointer")
 	}
-	if d.Gorm() != g {
+	if d.GORM() != g {
 		t.Fatal("expected gorm pointer from Gorm()")
 	}
 }
 
 func TestMysqlDB_Gorm_nilReceiver(t *testing.T) {
 	var d *mysqlDB
-	if d.Gorm() != nil || d.GORM() != nil {
+	if d.GORM() != nil || d.GORM() != nil {
 		t.Fatal("expected nil")
 	}
 }
@@ -47,5 +47,28 @@ func TestFakeDB_Ping(t *testing.T) {
 	f := &fakeDB{}
 	if err := f.Ping(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type fakeDB struct {
+	closed bool
+}
+
+func (f *fakeDB) GORM() *gorm.DB             { return nil }
+func (f *fakeDB) Ping(context.Context) error { return nil }
+func (f *fakeDB) Close() error {
+	f.closed = true
+	return nil
+}
+
+var _ DB = (*fakeDB)(nil)
+
+func TestFakeDB_Close(t *testing.T) {
+	f := &fakeDB{}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !f.closed {
+		t.Fatal("expected closed")
 	}
 }

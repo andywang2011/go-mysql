@@ -201,3 +201,46 @@ func TestVerifyCA_ChecksChainButNotHostname(t *testing.T) {
 		t.Fatal("certificate from an unknown CA accepted")
 	}
 }
+
+func TestRawDSNOffHostNeedsTLS(t *testing.T) {
+	cases := []struct {
+		dsn string
+		ok  bool
+	}{
+		{"u:p@tcp(db.example:3306)/app", false},
+		{"u:p@tcp(db.example:3306)/app?tls=preferred", false},
+		{"u:p@tcp(db.example:3306)/app?tls=false", false},
+		{"u:p@tcp(db.example:3306)/app?tls=true", true},
+		{"u:p@tcp(127.0.0.1:3306)/app", true},
+		{"u:p@tcp(localhost:3306)/app", true},
+		{"u:p@unix(/var/run/mysqld/mysqld.sock)/app", true},
+	}
+	for _, tc := range cases {
+		c := Config{DSN: tc.dsn}
+		if err := c.Validate(); (err == nil) != tc.ok {
+			t.Errorf("%s: err=%v, want ok=%v", tc.dsn, err, tc.ok)
+		}
+		c = Config{DSN: tc.dsn, AllowUnsafeDSN: true}
+		if err := c.Validate(); err != nil {
+			t.Errorf("%s with AllowUnsafeDSN: %v", tc.dsn, err)
+		}
+	}
+}
+
+func TestStructuredWeakTLSNeedsOptInOffHost(t *testing.T) {
+	for _, mode := range []TLSMode{TLSSkipVerify, TLSDisabled} {
+		base := Config{Address: "db.example:3306", Database: "d", TLSMode: mode}
+		if err := base.Validate(); !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("%s toward a remote host was accepted: %v", mode, err)
+		}
+		opted := base
+		opted.AllowUnsafeDSN = true
+		if err := opted.Validate(); err != nil {
+			t.Errorf("%s with AllowUnsafeDSN: %v", mode, err)
+		}
+		local := Config{Address: "127.0.0.1:3306", Database: "d", TLSMode: mode}
+		if err := local.Validate(); err != nil {
+			t.Errorf("%s on loopback: %v", mode, err)
+		}
+	}
+}

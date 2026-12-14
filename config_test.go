@@ -1,6 +1,7 @@
 package mysql
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +107,16 @@ func TestConfig_DSN(t *testing.T) {
 	}
 	if !strings.Contains(dsn, "timeout=10s") {
 		t.Fatalf("unexpected timeout: %s", dsn)
+	}
+}
+
+func TestInvalidLocationIsRejectedUpFront(t *testing.T) {
+	c := Config{Address: "db:3306", Database: "d", Location: "Mars/Olympus"}
+	if err := c.Validate(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("err = %v", err)
+	}
+	c.Location = "Asia/Shanghai"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

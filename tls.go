@@ -22,6 +22,11 @@ func (c Config) effectiveTLSMode() TLSMode {
 
 // validateStructuredTLS checks TLSMode and TLSCA for the structured (non-DSN) form.
 func (c Config) validateStructuredTLS() error {
+	// The structured form is as strict as the raw DSN: giving up server
+	// verification or encryption toward another machine is an explicit opt-in.
+	if mode := c.effectiveTLSMode(); (mode == TLSSkipVerify || mode == TLSDisabled) && !c.AllowUnsafeDSN && !loopbackAddr(c.Address) {
+		return fmt.Errorf("%w: tls_mode %q toward a non-local host needs AllowUnsafeDSN", ErrInvalidConfig, mode)
+	}
 	switch mode := c.effectiveTLSMode(); mode {
 	case TLSRequired, TLSSkipVerify, TLSDisabled:
 		if c.TLSCA != "" && mode == TLSRequired {

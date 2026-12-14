@@ -24,14 +24,13 @@ func TestNewDB_ctxCancelledBeforeOpen(t *testing.T) {
 }
 
 func TestNewDB_ctxCancelClosesLateConnection(t *testing.T) {
-	oldOpen := openGorm
-	defer func() { openGorm = oldOpen }()
+	o := defaultOpener()
 
 	orm, _, mock := mustTestGorm(t)
 	mock.ExpectClose()
 	release := make(chan struct{})
 	exited := make(chan struct{})
-	openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
+	o.openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
 		defer close(exited)
 		<-release
 		return orm, nil
@@ -40,7 +39,7 @@ func TestNewDB_ctxCancelClosesLateConnection(t *testing.T) {
 	go func() { time.Sleep(10 * time.Millisecond); cancel() }()
 	cfg := validConfig()
 	cfg.Logger = glog.Discard
-	if _, err := NewDB(ctx, cfg); !errors.Is(err, context.Canceled) {
+	if _, err := o.open(ctx, cfg); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	close(release)
@@ -56,26 +55,25 @@ func TestNewDB_ctxCancelClosesLateConnection(t *testing.T) {
 }
 
 func TestNewDBWithRetry_ctxCancelStopsRetry(t *testing.T) {
-	oldNew := newDBWithConfig
-	defer func() { newDBWithConfig = oldNew }()
+	o := defaultOpener()
 	var calls atomic.Int32
-	newDBWithConfig = func(context.Context, Config) (DB, error) { calls.Add(1); return nil, errors.New("down") }
+	o.newDB = func(context.Context, Config) (DB, error) { calls.Add(1); return nil, errors.New("down") }
 	cfg := validConfig()
 	cfg.Retry = RetryConfig{MaxAttempts: 50, InitialDelay: time.Hour, MaxDelay: time.Hour, Multiplier: 1}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(30 * time.Millisecond); cancel() }()
 	start := time.Now()
-	_, err := NewDBWithRetry(ctx, cfg)
+	_, err := o.withRetry(ctx, cfg)
 	if err == nil || calls.Load() < 1 || time.Since(start) > time.Second {
 		t.Fatal(err, calls.Load())
 	}
 	// Cancelled before the first attempt: wrapped context error, no connect.
 	calls.Store(0)
-	if _, err := NewDBWithRetry(ctx, cfg); !errors.Is(err, context.Canceled) || calls.Load() != 0 {
+	if _, err := o.withRetry(ctx, cfg); !errors.Is(err, context.Canceled) || calls.Load() != 0 {
 		t.Fatal(err, calls.Load())
 	}
 	//lint:ignore SA1012 intentional nil context in test
-	if _, err := NewDBWithRetry(nil, Config{}); err == nil { //nolint:staticcheck // SA1012: intentional nil context in test
+	if _, err := o.withRetry(nil, Config{}); err == nil { //nolint:staticcheck // SA1012: intentional nil context in test
 		t.Fatal("expected validation error")
 	}
 }

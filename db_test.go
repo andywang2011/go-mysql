@@ -1,9 +1,12 @@
 package mysql
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"log"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,46 +38,41 @@ func TestNewDB_invalid(t *testing.T) {
 }
 
 func TestNewDB_openError(t *testing.T) {
-	oldOpen := openGorm
-	defer func() { openGorm = oldOpen }()
-	openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
+	o := defaultOpener()
+	o.openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
 		return nil, errors.New("open failed")
 	}
-	_, err := NewDB(context.Background(), validConfig())
+	_, err := o.open(context.Background(), validConfig())
 	if err == nil {
 		t.Fatal("expected error")
 	}
 }
 
 func TestNewDB_ormDBError(t *testing.T) {
-	oldOpen := openGorm
-	oldGet := getSQLDB
-	defer func() { openGorm = oldOpen }()
-	defer func() { getSQLDB = oldGet }()
-	openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
+	o := defaultOpener()
+	o.openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
 		return &gorm.DB{}, nil
 	}
-	getSQLDB = func(*gorm.DB) (*sql.DB, error) {
+	o.getSQLDB = func(*gorm.DB) (*sql.DB, error) {
 		return nil, errors.New("db handle failed")
 	}
-	_, err := NewDB(context.Background(), validConfig())
+	_, err := o.open(context.Background(), validConfig())
 	if err == nil {
 		t.Fatal("expected error")
 	}
 }
 
 func TestNewDB_success(t *testing.T) {
-	oldOpen := openGorm
-	defer func() { openGorm = oldOpen }()
+	o := defaultOpener()
 
 	orm, sqlDB, mock := mustTestGorm(t)
 	mock.ExpectClose()
-	openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
+	o.openGorm = func(Config, glog.Interface) (*gorm.DB, error) {
 		return orm, nil
 	}
 	cfg := validConfig()
 	cfg.Logger = glog.Discard
-	db, err := NewDB(context.Background(), cfg)
+	db, err := o.open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,16 +91,11 @@ func TestNewDB_success(t *testing.T) {
 }
 
 func TestNewDBWithRetry_eventuallySuccess(t *testing.T) {
-	oldNewDB := newDBWithConfig
-	oldPing := pingSQLDB
-	defer func() {
-		newDBWithConfig = oldNewDB
-		pingSQLDB = oldPing
-	}()
+	o := defaultOpener()
 
-	newDBWithConfig = func(context.Context, Config) (DB, error) { return &fakeDB{}, nil }
+	o.newDB = func(context.Context, Config) (DB, error) { return &fakeDB{}, nil }
 	attempts := 0
-	pingSQLDB = func(DB, context.Context) error {
+	o.ping = func(context.Context, DB) error {
 		attempts++
 		if attempts < 2 {
 			return errors.New("temporary ping error")
@@ -117,7 +110,7 @@ func TestNewDBWithRetry_eventuallySuccess(t *testing.T) {
 		MaxDelay:     2 * time.Millisecond,
 		Multiplier:   1.1,
 	}
-	db, err := NewDBWithRetry(context.Background(), cfg)
+	db, err := o.withRetry(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,15 +123,10 @@ func TestNewDBWithRetry_eventuallySuccess(t *testing.T) {
 }
 
 func TestNewDBWithRetry_exhausted(t *testing.T) {
-	oldNewDB := newDBWithConfig
-	oldPing := pingSQLDB
-	defer func() {
-		newDBWithConfig = oldNewDB
-		pingSQLDB = oldPing
-	}()
+	o := defaultOpener()
 
-	newDBWithConfig = func(context.Context, Config) (DB, error) { return &fakeDB{}, nil }
-	pingSQLDB = func(DB, context.Context) error {
+	o.newDB = func(context.Context, Config) (DB, error) { return &fakeDB{}, nil }
+	o.ping = func(context.Context, DB) error {
 		return errors.New("ping failed")
 	}
 	cfg := validConfig()
@@ -148,16 +136,15 @@ func TestNewDBWithRetry_exhausted(t *testing.T) {
 		MaxDelay:     1 * time.Millisecond,
 		Multiplier:   1,
 	}
-	_, err := NewDBWithRetry(context.Background(), cfg)
+	_, err := o.withRetry(context.Background(), cfg)
 	if err == nil {
 		t.Fatal("expected error")
 	}
 }
 
 func TestNewDBWithRetry_openError(t *testing.T) {
-	oldNewDB := newDBWithConfig
-	defer func() { newDBWithConfig = oldNewDB }()
-	newDBWithConfig = func(context.Context, Config) (DB, error) { return nil, errors.New("open failed") }
+	o := defaultOpener()
+	o.newDB = func(context.Context, Config) (DB, error) { return nil, errors.New("open failed") }
 
 	cfg := validConfig()
 	cfg.Retry = RetryConfig{
@@ -166,7 +153,7 @@ func TestNewDBWithRetry_openError(t *testing.T) {
 		MaxDelay:     1 * time.Millisecond,
 		Multiplier:   1,
 	}
-	_, err := NewDBWithRetry(context.Background(), cfg)
+	_, err := o.withRetry(context.Background(), cfg)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -211,9 +198,8 @@ func TestMysqlDB_Ping_success(t *testing.T) {
 }
 
 func TestNewDBWithRetry_connectTimeout(t *testing.T) {
-	oldNewDB := newDBWithConfig
-	defer func() { newDBWithConfig = oldNewDB }()
-	newDBWithConfig = func(context.Context, Config) (DB, error) {
+	o := defaultOpener()
+	o.newDB = func(context.Context, Config) (DB, error) {
 		time.Sleep(50 * time.Millisecond)
 		return nil, errors.New("slow open")
 	}
@@ -225,7 +211,7 @@ func TestNewDBWithRetry_connectTimeout(t *testing.T) {
 		MaxDelay:     20 * time.Millisecond,
 		Multiplier:   1,
 	}
-	_, err := NewDBWithRetry(context.Background(), cfg)
+	_, err := o.withRetry(context.Background(), cfg)
 	if err == nil {
 		t.Fatal("expected timeout/cancel error")
 	}
@@ -268,4 +254,30 @@ func mustTestGorm(t *testing.T) (*gorm.DB, *sql.DB, sqlmock.Sqlmock) {
 		t.Fatal(err)
 	}
 	return orm, sqlDB, mock
+}
+
+func TestSlowThresholdIsUsed(t *testing.T) {
+	var out bytes.Buffer
+	l := newDefaultLogger(log.New(&out, "", 0), 50*time.Millisecond)
+	l.Trace(context.Background(), time.Now().Add(-100*time.Millisecond), func() (string, int64) { return "SELECT 1", 1 }, nil)
+	if !strings.Contains(out.String(), "SLOW SQL") {
+		t.Fatalf("100ms query not reported with a 50ms threshold: %q", out.String())
+	}
+	out.Reset()
+	l = newDefaultLogger(log.New(&out, "", 0), time.Hour)
+	l.Trace(context.Background(), time.Now().Add(-100*time.Millisecond), func() (string, int64) { return "SELECT 1", 1 }, nil)
+	if strings.Contains(out.String(), "SLOW SQL") {
+		t.Fatalf("a 1h threshold must not report: %q", out.String())
+	}
+}
+
+func TestGormConfigCarriesPerformanceOptions(t *testing.T) {
+	gc := gormConfig(Config{}, glog.Discard)
+	if gc.SkipDefaultTransaction || gc.PrepareStmt {
+		t.Fatal("defaults must keep GORM's behaviour")
+	}
+	gc = gormConfig(Config{SkipDefaultTransaction: true, PrepareStmt: true}, glog.Discard)
+	if !gc.SkipDefaultTransaction || !gc.PrepareStmt {
+		t.Fatalf("options not passed to GORM: %+v", gc)
+	}
 }

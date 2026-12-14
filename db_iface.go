@@ -15,7 +15,10 @@ type DB interface {
 
 var _ DB = (*mysqlDB)(nil)
 
-// GORM returns the underlying GORM handle (same as Gorm).
+// GORM returns the underlying GORM handle (nil-safe).
 func (d *mysqlDB) GORM() *gorm.DB {
-	return d.Gorm()
+	if d == nil {
+		return nil
+	}
+	return d.gormDB
 }

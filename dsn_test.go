@@ -3,6 +3,9 @@ package mysql
 import (
 	"strings"
 	"testing"
+	"time"
+
+	drivermysql "github.com/go-sql-driver/mysql"
 )
 
 func TestBuildDSN_override(t *testing.T) {
@@ -71,5 +74,17 @@ func TestConfig_Validate_dsnOnly(t *testing.T) {
 	}
 	if cfg.MaxOpenConns != defaultMaxOpenConns {
 		t.Fatalf("MaxOpenConns = %d", cfg.MaxOpenConns)
+	}
+}
+
+func TestReadWriteTimeoutsReachTheDSN(t *testing.T) {
+	dsn := BuildDSN(Config{Address: "db:3306", Username: "u", Password: "p", Database: "d", ReadTimeout: 7 * time.Second, WriteTimeout: 9 * time.Second})
+	parsed, err := drivermysql.ParseDSN(dsn)
+	if err != nil || parsed.ReadTimeout != 7*time.Second || parsed.WriteTimeout != 9*time.Second {
+		t.Fatalf("parsed=%+v err=%v", parsed, err)
+	}
+	c := Config{Address: "db:3306", Database: "d", ReadTimeout: -1}
+	if c.Validate() == nil {
+		t.Fatal("negative timeout accepted")
 	}
 }
