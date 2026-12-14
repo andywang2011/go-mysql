@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
 ### Added
 
 - `Config.SkipDefaultTransaction` and `Config.PrepareStmt`, passed to GORM. GORM wraps every create, update and delete in its own transaction (an extra BEGIN and COMMIT round trip); both default to false, which keeps today's behaviour.
