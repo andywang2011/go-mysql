@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
 	glog "gorm.io/gorm/logger"
@@ -47,6 +48,13 @@ type Config struct {
 	ConnMaxIdleTime time.Duration
 	// ConnectTimeout bounds startup connect+retry when > 0.
 	ConnectTimeout time.Duration
+
+	// ReadTimeout and WriteTimeout bound a single read or write on the
+	// connection (the driver's readTimeout / writeTimeout). Zero means none.
+	// Without them a half-open connection can hang a query that has no
+	// context deadline forever; TimeoutSec only bounds dialing.
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
 
 	// Retry controls exponential-backoff during connect.
 	Retry RetryConfig
@@ -127,6 +135,14 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("%w: database is required when dsn is empty", ErrInvalidConfig)
 		}
 	}
+	if c.Location != "" {
+		if _, err := time.LoadLocation(c.Location); err != nil {
+			return fmt.Errorf("%w: location %q: %w", ErrInvalidConfig, c.Location, err)
+		}
+	}
+	if c.ReadTimeout < 0 || c.WriteTimeout < 0 {
+		return fmt.Errorf("%w: read and write timeouts must not be negative", ErrInvalidConfig)
+	}
 	if c.TimeoutSec <= 0 {
 		c.TimeoutSec = defaultTimeoutSec
 	}
@@ -159,3 +175,29 @@ func (c *Config) Validate() error {
 	}
 	return nil
 }
+
+const redactedValue = "***"
+
+// maskSecret returns "" for an empty secret and "***" otherwise.
+func maskSecret(s string) string {
+	if s == "" {
+		return ""
+	}
+	return redactedValue
+}
+
+// String formats the config for logs with secrets masked.
+func (c Config) String() string {
+	type plain Config // drops methods so Sprintf does not recurse
+	p := plain(c)
+	p.Password = maskSecret(p.Password)
+	p.DSN = maskSecret(p.DSN)
+	return fmt.Sprintf("mysql.Config%+v", p)
+}
+
+// GoString makes %#v safe as well.
+func (c Config) GoString() string { return c.String() }
+
+// LogValue implements slog.LogValuer so structured loggers, JSON handlers
+// included, never print the password or the DSN.
+func (c Config) LogValue() slog.Value { return slog.StringValue(c.String()) }

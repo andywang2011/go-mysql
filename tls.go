@@ -61,10 +61,31 @@ func (c Config) validateRawDSN() error {
 	if parsed.TLSConfig == "skip-verify" {
 		unsafe = append(unsafe, "tls=skip-verify")
 	}
+	// A raw DSN is plaintext unless it says otherwise. Leaving the network is
+	// only acceptable over TLS; "preferred" can be downgraded by an attacker.
+	if parsed.Net != "unix" && !loopbackAddr(parsed.Addr) {
+		switch parsed.TLSConfig {
+		case "", "false", "preferred":
+			unsafe = append(unsafe, "no tls (use tls=true, tls=<registered config>, or AllowUnsafeDSN on a trusted network)")
+		}
+	}
 	if len(unsafe) > 0 {
 		return fmt.Errorf("%w: dsn enables unsafe options %v; set AllowUnsafeDSN to accept them", ErrInvalidConfig, unsafe)
 	}
 	return nil
+}
+
+// loopbackAddr reports whether a host:port address is this machine.
+func loopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func parseCAPool(pemData string) (*x509.CertPool, error) {

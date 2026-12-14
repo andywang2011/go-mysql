@@ -12,7 +12,7 @@ import (
 // B9: the default logger never prints query parameters.
 func TestDefaultLoggerHidesParameters(t *testing.T) {
 	var out bytes.Buffer
-	l := newDefaultLogger(log.New(&out, "", 0))
+	l := newDefaultLogger(log.New(&out, "", 0), 0)
 	filter, ok := l.(interface {
 		ParamsFilter(context.Context, string, ...interface{}) (string, []interface{})
 	})

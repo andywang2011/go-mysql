@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A raw `Config.DSN` that leaves the machine now needs TLS: no `tls=` parameter, `tls=false` and `tls=preferred` (which an attacker can downgrade) are refused unless `AllowUnsafeDSN` is set. Loopback hosts and unix sockets are exempt. Before, the structured config defaulted to TLS while a raw DSN silently did not. **Behaviour change.**
+- `Config.LogValue` (`slog.LogValuer`): the JSON handler no longer prints `Password` and `DSN`; before, only `fmt` verbs were masked.
+
+### Added
+
+- `Config.ReadTimeout` / `WriteTimeout` (driver `readTimeout` / `writeTimeout`). `TimeoutSec` only bounds dialing, so a half-open connection could hang a query without a context deadline forever.
+- `Location` is validated by `Validate`; a typo used to fail at the first connection.
+
+### Fixed
+
+- `Config.SlowThreshold` is honoured by the default logger; it was validated and defaulted to 1s but the logger hard-coded 200ms. **Behaviour change** (default is now 1s).
+- `NewDBWithRetry` stops at once for access denied (1045), no access to the database (1044), unknown database (1049) and host not allowed (1130); it used to retry them for the whole back-off.
+
+### Internal
+
+- `config_redact.go` merged into `config.go`.
+
 ## [0.5.1] - 2026-12-13
 
 ### Added

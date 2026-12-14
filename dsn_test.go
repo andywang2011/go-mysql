@@ -65,7 +65,7 @@ func TestBuildDSN_passwordWithAsterisk(t *testing.T) {
 }
 
 func TestConfig_Validate_dsnOnly(t *testing.T) {
-	cfg := Config{DSN: "user:pass@tcp(proxy:3306)/db?parseTime=true"}
+	cfg := Config{DSN: "user:pass@tcp(proxy:3306)/db?parseTime=true&tls=true"}
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}

@@ -95,9 +95,12 @@ func NewDB(ctx context.Context, cfg Config) (DB, error) { //nolint:contextcheck 
 
 // newDefaultLogger reports slow queries and errors without parameter values,
 // which may be passwords or personal data.
-func newDefaultLogger(w glog.Writer) glog.Interface {
+func newDefaultLogger(w glog.Writer, slow time.Duration) glog.Interface {
+	if slow <= 0 {
+		slow = defaultSlowThreshold
+	}
 	return glog.New(w, glog.Config{
-		SlowThreshold:             200 * time.Millisecond,
+		SlowThreshold:             slow,
 		LogLevel:                  glog.Warn,
 		IgnoreRecordNotFoundError: true,
 		ParameterizedQueries:      true,
@@ -107,7 +110,7 @@ func newDefaultLogger(w glog.Writer) glog.Interface {
 func openDB(cfg Config) (DB, error) {
 	logger := cfg.Logger
 	if logger == nil {
-		logger = newDefaultLogger(log.New(os.Stdout, "\r\n", log.LstdFlags))
+		logger = newDefaultLogger(log.New(os.Stdout, "\r\n", log.LstdFlags), cfg.SlowThreshold)
 	}
 	orm, err := openGorm(cfg, logger)
 	if err != nil {
@@ -142,12 +145,12 @@ func NewDBWithRetry(ctx context.Context, cfg Config) (DB, error) { //nolint:cont
 		opened, openErr := newDBWithConfig(ctx, cfg)
 		if openErr != nil {
 			lastErr = openErr
-			return openErr
+			return markPermanent(openErr)
 		}
 		if pingErr := pingSQLDB(opened, ctx); pingErr != nil {
 			_ = opened.Close()
 			lastErr = pingErr
-			return pingErr
+			return markPermanent(pingErr)
 		}
 		db = opened
 		return nil

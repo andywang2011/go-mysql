@@ -30,6 +30,8 @@ func BuildDSN(cfg Config) string {
 	c.Params = map[string]string{"charset": "utf8mb4", "loc": loc}
 	c.ParseTime = true
 	c.Timeout = timeout
+	c.ReadTimeout = cfg.ReadTimeout
+	c.WriteTimeout = cfg.WriteTimeout
 	if cfg.MaxAllowedPacket > 0 {
 		c.MaxAllowedPacket = cfg.MaxAllowedPacket
 	}

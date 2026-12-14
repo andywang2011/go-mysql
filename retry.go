@@ -2,8 +2,11 @@ package mysql
 
 import (
 	"context"
+	"errors"
 	"math/rand/v2"
 	"time"
+
+	drivermysql "github.com/go-sql-driver/mysql"
 )
 
 type retryManager struct {
@@ -32,6 +35,26 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// permanentError marks a failure that a retry cannot fix.
+type permanentError struct{ err error }
+
+func (e *permanentError) Error() string { return e.err.Error() }
+func (e *permanentError) Unwrap() error { return e.err }
+
+// markPermanent wraps errors that are the server's definitive answer: wrong
+// credentials, no access to the database, an unknown database, a host that is
+// not allowed. Retrying them only delays the start-up failure.
+func markPermanent(err error) error {
+	var me *drivermysql.MySQLError
+	if errors.As(err, &me) {
+		switch me.Number {
+		case 1044, 1045, 1049, 1130:
+			return &permanentError{err: err}
+		}
+	}
+	return err
+}
+
 func (rm *retryManager) execute(ctx context.Context, op func(ctx context.Context) error) error { //nolint:contextcheck // a nil ctx from legacy callers is tolerated and replaced by Background
 	if ctx == nil {
 		ctx = context.Background()
@@ -45,6 +68,10 @@ func (rm *retryManager) execute(ctx context.Context, op func(ctx context.Context
 		err := op(ctx)
 		if err == nil {
 			return nil
+		}
+		var perm *permanentError
+		if errors.As(err, &perm) {
+			return perm.err // retrying cannot help
 		}
 		lastErr = err
 		if ctx.Err() != nil {

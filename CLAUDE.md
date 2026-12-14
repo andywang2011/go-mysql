@@ -31,7 +31,7 @@ go doc .
 
 - 调用方注入 `Config`（连接池参数在 Config）；无 viper / 不读环境变量 / 无 `log.Fatal` / 无包级单例。
 - `New*` 返回 `DB` 接口；`mock_test.go` 提供 sqlmock/gorm mock。
-- Secure defaults：TLS 优先（`tls=preferred` 类开关），密码不写日志。
+- Secure defaults：结构化配置默认 TLS（`required`）；原始 `DSN` 跨机器必须带 TLS（回环/unix socket 例外，否则需 `AllowUnsafeDSN`）；密码与 DSN 不进日志（`String`/`GoString`/`LogValue`）。
 
 ## 改库规则
 
