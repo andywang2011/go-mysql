@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `github.com/go-sql-driver/mysql` v1.10.1 → v1.11.0; indirect `golang.org/x/text` v0.45.0.
+- Tests: a duplicated nil-receiver test (staticcheck SA4000) now covers `Ping`/`Close` on a nil `*mysqlDB`.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

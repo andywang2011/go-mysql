@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"gorm.io/gorm"
@@ -29,10 +30,13 @@ func TestMysqlDB_GORM_nonNilReceiver(t *testing.T) {
 	}
 }
 
-func TestMysqlDB_Gorm_nilReceiver(t *testing.T) {
+func TestMysqlDB_PingClose_nilReceiver(t *testing.T) {
 	var d *mysqlDB
-	if d.GORM() != nil || d.GORM() != nil {
-		t.Fatal("expected nil")
+	if err := d.Ping(context.Background()); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("Ping on nil receiver: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close on nil receiver: %v", err)
 	}
 }
 
