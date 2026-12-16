@@ -7,26 +7,27 @@ description: >-
   using it. Not for writing demo repository code.
 ---
 
-# go-mysql 库开发
+# Working on the go-mysql library
 
-事实以 [CLAUDE.md](../../../CLAUDE.md) 为单一事实源；通用规范见 `docs/GO_LIBS.md`。
+[CLAUDE.md](../../../CLAUDE.md) is the single source of truth; the general
+standard is `docs/GO_LIBS.md`.
 
 ## Hard rules
 
-- `DB` 接口方法集是全部 demo repository 的依赖面：增删方法 = 破坏性 → CHANGELOG + major + 列调用方影响。
-- 无 viper / env / Fatal / 单例；失败返回 error；TLS 优先；密码禁入日志/错误信息。
-- 提醒人打 tag；不碰应用侧 go.mod。
+- The `DB` interface's method set is the surface every demo repository depends on. Adding or removing a method is breaking: CHANGELOG plus a major version, and list the affected callers.
+- No viper, no environment reads, no Fatal, no singletons. Failure returns an error. TLS first. The password never reaches a log or an error message.
+- Ask the maintainer to tag; do not touch the application side's `go.mod`.
 
-## 流程
+## Procedure
 
-1. 读 [doc.go](../../../doc.go) + `go doc .`；grep demo repository 确认接口用法。
-2. 实现 + 测试（sqlmock/gorm mock；构造成败、DSN 边界、重试、错误分类）。
-3. 同步 doc.go / example_test.go / CHANGELOG.md。
-4. `go build ./... && go test ./...`。
-5. 提醒打 tag。
+1. Read [doc.go](../../../doc.go) and `go doc .`; grep the demo repositories to confirm how the interface is used.
+2. Implement, with tests using sqlmock or a gorm mock: construction success and failure, DSN edges, retry, and error classification.
+3. Keep `doc.go`, `example_test.go` and `CHANGELOG.md` in step.
+4. Run `go build ./... && go test ./...`.
+5. Ask the maintainer to tag.
 
 ## Done checklist
 
-- [ ] DB 接口变更已评估 demo 影响
-- [ ] 无敏感信息进日志/错误
-- [ ] CHANGELOG / example 已同步；已提醒打 tag
+- [ ] A `DB` interface change has had its demo impact assessed
+- [ ] No sensitive value reaches a log or an error
+- [ ] CHANGELOG and examples are in step, and a tag has been requested

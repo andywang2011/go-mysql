@@ -1,13 +1,16 @@
-# go-mysql AI 开发上下文
+# go-mysql AI development context
 
-> 单一事实源（中文）。`AGENTS.md` 是指向本文件的符号链接。
-> 下列文件在上游 monorepo 里，不随本仓库发布：仓库总规则（monorepo 根 `AGENTS.md`）、建库/发布规范（`docs/GO_LIBS.md`）、职责索引（`GO_MODULES.md`）。
+> Single source of truth. `AGENTS.md` is a symlink to this file.
+> These files live in the upstream monorepo and are not published with this
+> repository: the repository-wide rules (monorepo root `AGENTS.md`), the library
+> authoring and release standard (`docs/GO_LIBS.md`), and the module index
+> (`GO_MODULES.md`).
 
-## 定位
+## Scope
 
-- 独立 module `github.com/andywang2011/go-mysql`：GORM MySQL 包装，`DB` 接口便于 mock。
-- 不依赖其他 go-*；消费方：全部 demo-* 的 repository 层（Required 基础设施）。
-- 版本以 `git tag` / CHANGELOG 为准。
+- Standalone module `github.com/andywang2011/go-mysql`: a GORM MySQL wrapper whose `DB` interface makes mocking easy.
+- Depends on no other go-*. Consumers: the repository layer of every demo-* — required infrastructure.
+- `git tag` and the CHANGELOG are authoritative for versions.
 
 ## Commands
 
@@ -16,30 +19,30 @@ go build ./... && go test ./...
 go doc .
 ```
 
-## API 概览（详见 doc.go / README）
+## API overview (see doc.go / README for detail)
 
-| 入口 | 说明 |
+| Entry point | Notes |
 |---|---|
-| `NewDB(ctx, cfg Config) (DB, error)` | 构造 + ping；失败返回 error（禁 Fatal） |
-| `NewDBWithRetry(ctx, cfg)` | 启动 connect/ping 指数退避重试 |
-| `DB` 接口（db_iface.go） | 暴露 GORM 必要方法，业务 repository 依赖接口而非实现 |
-| `dsn.go` / `errors.go` | DSN 组装、错误分类 |
+| `NewDB(ctx, cfg Config) (DB, error)` | Construct and ping; failure returns an error, never Fatal |
+| `NewDBWithRetry(ctx, cfg)` | Exponential-backoff retry on the startup connect and ping |
+| The `DB` interface (`db_iface.go`) | Exposes the GORM methods that are needed, so a business repository depends on the interface rather than the implementation |
+| `dsn.go` / `errors.go` | DSN assembly and error classification |
 
-约定：进程内共享一份 DB，shutdown 时 `Close`；repository 层所有查询 `WithContext(ctx)`。
+Convention: share one DB per process and `Close` it on shutdown; every query in the repository layer uses `WithContext(ctx)`.
 
-## 设计约束（doc.go 为事实源）
+## Design constraints (doc.go is the source of truth)
 
-- 调用方注入 `Config`（连接池参数在 Config）；无 viper / 不读环境变量 / 无 `log.Fatal` / 无包级单例。
-- `New*` 返回 `DB` 接口；`mock_test.go` 提供 sqlmock/gorm mock。
-- Secure defaults：结构化配置默认 TLS（`required`）；原始 `DSN` 跨机器必须带 TLS（回环/unix socket 例外，否则需 `AllowUnsafeDSN`）；密码与 DSN 不进日志（`String`/`GoString`/`LogValue`）。
+- The caller injects `Config`, which carries the connection-pool parameters. No viper, no environment reads, no `log.Fatal`, no package-level singletons.
+- `New*` returns the `DB` interface; `mock_test.go` provides a sqlmock/gorm mock.
+- Secure defaults: structured configuration defaults to TLS (`required`). A raw `DSN` that crosses machines must carry TLS — loopback and unix sockets are the exception, and anything else needs `AllowUnsafeDSN`. The password and the DSN never reach a log, because `String`, `GoString` and `LogValue` redact them.
 
-## 改库规则
+## Rules for changing this library
 
-- 公共 API 破坏性变更（尤其 `DB` 接口方法集）→ CHANGELOG + major；接口方法增删会影响全部 demo repository，改前 grep 调用方。
-- 行为变更 → CHANGELOG + 提醒人打 tag；不碰应用侧 go.mod、不加 replace。
-- 测试：构造成败、DSN 边界、重试、错误分类；sqlite 内存库可作集成。
-- README 仅四段；Quick start 与 `example_test.go` 逐字一致；导出标识符英文 godoc。
+- A breaking change to the public API, above all to the `DB` interface's method set, takes CHANGELOG plus a major version. Adding or removing an interface method affects every demo repository, so grep the callers first.
+- A behaviour change goes in the CHANGELOG, then ask the maintainer to tag. Do not touch the application side's `go.mod` and do not add a `replace`.
+- Tests: construction success and failure, DSN edges, retry, and error classification. An in-memory sqlite database can serve as an integration test.
+- The README has exactly four sections; the Quick start stays word for word identical to `example_test.go`. Every exported identifier carries English godoc.
 
-## 文档索引
+## Document index
 
 [doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go · `docs/GO_LIBS.md`
